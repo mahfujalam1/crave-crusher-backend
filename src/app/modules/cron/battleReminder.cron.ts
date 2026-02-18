@@ -77,7 +77,6 @@ export const markMissedDaysCron = cron.schedule('58 23 * * *', async () => {
                 const currentDayLog = await BattleLog.findOne({
                     battleId: battle._id,
                     day: currentBattleDay,
-                    status: null
                 });
 
                 if (!currentDayLog) {
@@ -88,6 +87,7 @@ export const markMissedDaysCron = cron.schedule('58 23 * * *', async () => {
                 const isBattleComplete = currentBattleDay === battle.battleLength;
 
                 if (currentDayLog.totalCraved > currentDayLog.totalCaved) {
+                    console.log("battle day update for positive status")
                     battle.day += 1;
                     currentDayLog.status = BattleLogStatus.CRAVED;
                     battle.lastCheckInStatus = BattleLogStatus.CRAVED;
@@ -103,6 +103,7 @@ export const markMissedDaysCron = cron.schedule('58 23 * * *', async () => {
 
                 } else if (currentDayLog.totalCraved <= currentDayLog.totalCaved) {
                     battle.day += 1;
+                    console.log("battle day update for positive status")
 
                     if (currentDayLog.totalCraved === 0 && currentDayLog.totalCaved === 0) {
                         battle.lastCheckInStatus = BattleLogStatus.MISSED;
