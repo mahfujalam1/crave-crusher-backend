@@ -7,7 +7,7 @@ import { BattleLogStatus } from '../battleLog/battleLog.interface';
 import { BattleServices } from '../battle/battle.service';
 
 
-export const battleReminderCron = cron.schedule('0 22 * * *', async () => {
+export const battleReminderCron = cron.schedule('58 23 * * *', async () => {
 
     try {
         // Don't populate - just get userId directly
