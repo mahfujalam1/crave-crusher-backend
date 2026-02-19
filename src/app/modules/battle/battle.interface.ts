@@ -25,6 +25,7 @@ export enum BattleStatus {
 
 
 export interface IBattle {
+    _id?:string;
     userId: Types.ObjectId;
     addictionType: AddictionType;
     addictionLevel: AddictionLevel;

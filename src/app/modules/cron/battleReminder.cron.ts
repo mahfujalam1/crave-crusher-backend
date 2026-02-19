@@ -66,9 +66,7 @@ export const markMissedDaysCron = cron.schedule('*/5 * * * *', async () => {
             isDeleted: false
         });
 
-        if (activeBattles.length === 0) {
-            return;
-        }
+        if (activeBattles.length === 0) return;
 
         for (const battle of activeBattles) {
             try {
@@ -79,31 +77,29 @@ export const markMissedDaysCron = cron.schedule('*/5 * * * *', async () => {
                     day: currentBattleDay,
                 });
 
-                if (!currentDayLog) {
-                    continue;
-                }
+                if (!currentDayLog) continue;
 
-                // ✅ Check if battle is completed (current day == battleLength)
                 const isBattleComplete = currentBattleDay === battle.battleLength;
 
                 if (currentDayLog.totalCraved > currentDayLog.totalCaved) {
-                    console.log("battle day update for positive status")
-                    battle.day += 1;
+                    // ✅ Log update
                     currentDayLog.status = BattleLogStatus.CRAVED;
-                    battle.lastCheckInStatus = BattleLogStatus.CRAVED;
-
-                    // ✅ Mark battle as COMPLETE if this was the last day
-                    if (isBattleComplete) {
-                        battle.battleStatus = BattleStatus.COMPLETE;
-                    }
-
                     await currentDayLog.save();
+
+                    // ✅ Battle basic fields update (progress service করবে)
+                    battle.day += 1;
+                    battle.lastCheckInStatus = BattleLogStatus.CRAVED;
+                    battle.lastCheckInAt = new Date();
+                    if (isBattleComplete) battle.battleStatus = BattleStatus.COMPLETE;
                     await battle.save();
+
+                    // ✅ Service এ পাঠাও — progress + badge সব ওখানে হবে
                     await BattleServices.BattleOrBadgeProgress(battle);
 
-                } else if (currentDayLog.totalCraved <= currentDayLog.totalCaved) {
+                } else {
+                    // ✅ MISSED বা CAVED — progress update দরকার নেই, শুধু day advance
                     battle.day += 1;
-                    console.log("battle day update for positive status")
+                    battle.lastCheckInAt = new Date();
 
                     if (currentDayLog.totalCraved === 0 && currentDayLog.totalCaved === 0) {
                         battle.lastCheckInStatus = BattleLogStatus.MISSED;
@@ -113,13 +109,11 @@ export const markMissedDaysCron = cron.schedule('*/5 * * * *', async () => {
                         currentDayLog.status = BattleLogStatus.CAVED;
                     }
 
-                    // ✅ Mark battle as COMPLETE if this was the last day
-                    if (isBattleComplete) {
-                        battle.battleStatus = BattleStatus.COMPLETE;
-                    }
+                    if (isBattleComplete) battle.battleStatus = BattleStatus.COMPLETE;
 
                     await currentDayLog.save();
                     await battle.save();
+                    // ❌ Service call নেই — MISSED/CAVED এ badge/progress update হবে না
                 }
 
             } catch (battleError) {

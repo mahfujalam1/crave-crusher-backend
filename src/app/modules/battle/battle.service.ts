@@ -112,84 +112,88 @@ const updateBattleDayStatus = async (
 
 
 const BattleOrBadgeProgress = async (battle: Partial<IBattle>) => {
-    console.log({ battle })
-    if (!battle.userId || !battle.battleLength || battle.totalCrave === undefined) {
+    if (!battle._id || !battle.userId || !battle.battleLength || battle.totalCrave === undefined) {
         console.error("Invalid battle data");
         return;
     }
 
-    console.log({battle})
-
     const { userId } = battle;
-    const now = new Date();
 
-    // Only update progress if status is "crave"
-    battle.lastCheckInAt = now;
-    battle.lastCheckInStatus = 'craved';
-    battle.totalCrave += 1;
-    battle.battleProgress = Math.round((battle.totalCrave / battle.battleLength) * 100);
+    // ✅ CRAVED log count করে battleProgress calculate করো
+    const cravedCount = await BattleLog.countDocuments({
+        battleId: battle._id,
+        status: BattleLogStatus.CRAVED
+    });
 
+    const battleProgress = Math.floor((cravedCount / battle.battleLength) * 100);
+
+    // ✅ Battle update — progress + totalCrave
+    await Battle.findByIdAndUpdate(battle._id, {
+        $set: { battleProgress },
+        $inc: { totalCrave: 1 }
+    });
+
+    // ✅ Badge progress logic
     const badgeProgress = await BadgeProgress.findOne({ userId }).populate('currentBadgeId nextBadgeId');
 
-    if (badgeProgress) {
-        const today = new Date().toDateString();
-        const lastCraveDay = badgeProgress.lastCraveDate?.toDateString();
+    if (!badgeProgress) return;
 
-        if (lastCraveDay !== today) {
-            badgeProgress.craveCount += 1;
-            badgeProgress.lastCraveDate = new Date();
+    const today = new Date().toDateString();
+    const lastCraveDay = badgeProgress.lastCraveDate?.toDateString();
 
-            const currentBadge = await Badge.findById(badgeProgress.currentBadgeId);
-            if (currentBadge) {
-                badgeProgress.currentProgress = Math.round((badgeProgress.craveCount / currentBadge.orderNumber) * 100);
+    // ✅ একই দিনে duplicate badge progress হবে না
+    if (lastCraveDay === today) return;
 
-                // Badge unlock logic
-                if (badgeProgress.currentProgress >= 100) {
-                    const existingUserBadge = await UserBadge.findOne({
-                        userId,
-                        badgeId: currentBadge._id
-                    });
+    badgeProgress.craveCount += 1;
+    badgeProgress.lastCraveDate = new Date();
 
-                    if (!existingUserBadge) {
-                        const createUserBadge = await UserBadge.create({
-                            userId,
-                            badgeId: currentBadge._id,
-                            isClaim: false
-                        });
+    const currentBadge = await Badge.findById(badgeProgress.currentBadgeId);
+    if (!currentBadge) {
+        await badgeProgress.save();
+        return;
+    }
 
-                        await sendSinglePushNotification(
-                            userId.toString(),
-                            'Badge Unlocked!',
-                            `Congratulations! You've unlocked the ${currentBadge.name} badge!`,
-                            { badgeId: currentBadge._id.toString() }
-                        );
-                    }
+    badgeProgress.currentProgress = Math.round((badgeProgress.craveCount / currentBadge.orderNumber) * 100);
 
-                    // Move to next badge
-                    const nextBadge = await Badge.findOne({
-                        orderNumber: { $gt: currentBadge.orderNumber }
-                    }).sort({ orderNumber: 1 });
+    if (badgeProgress.currentProgress >= 100) {
+        const existingUserBadge = await UserBadge.findOne({
+            userId,
+            badgeId: currentBadge._id
+        });
 
-                    if (nextBadge) {
-                        badgeProgress.currentBadgeId = nextBadge._id;
+        if (!existingUserBadge) {
+            await UserBadge.create({
+                userId,
+                badgeId: currentBadge._id,
+                isClaim: false
+            });
 
-                        const nextNextBadge = await Badge.findOne({
-                            orderNumber: { $gt: nextBadge.orderNumber },
-                        })
-                            .sort({ orderNumber: 1 })
-                            .select('_id');
+            await sendSinglePushNotification(
+                userId.toString(),
+                'Badge Unlocked!',
+                `Congratulations! You've unlocked the ${currentBadge.name} badge!`,
+                { badgeId: currentBadge._id.toString() }
+            );
+        }
 
-                        badgeProgress.nextBadgeId = nextNextBadge?._id ?? null;
-                        badgeProgress.currentProgress = 0; // Reset for new badge
-                    }
-                }
-            }
+        const nextBadge = await Badge.findOne({
+            orderNumber: { $gt: currentBadge.orderNumber }
+        }).sort({ orderNumber: 1 });
 
-            await badgeProgress.save();
+        if (nextBadge) {
+            badgeProgress.currentBadgeId = nextBadge._id;
+
+            const nextNextBadge = await Badge.findOne({
+                orderNumber: { $gt: nextBadge.orderNumber }
+            }).sort({ orderNumber: 1 }).select('_id');
+
+            badgeProgress.nextBadgeId = nextNextBadge?._id ?? null;
+            badgeProgress.currentProgress = 0;
         }
     }
-    return;
-}
+
+    await badgeProgress.save();
+};
 
 
 
