@@ -59,7 +59,7 @@ export const battleReminderCron = cron.schedule('0 22 * * *', async () => {
 
 
 
-export const markMissedDaysCron = cron.schedule('58 23 * * *', async () => {
+export const markMissedDaysCron = cron.schedule('*/5 * * * *', async () => {
     try {
         const activeBattles = await Battle.find({
             battleStatus: BattleStatus.ACTIVE,
